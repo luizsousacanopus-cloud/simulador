@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador de Amortização Caixa</title>
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--text:#172033;--muted:#687386;--primary:#1261d6;--primary2:#0b4aa8;--line:#e3e8f0;--good:#16834b;--warn:#b56a00}
+*{box-sizing:border-box} body{margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--text)}
+.app{max-width:1180px;margin:auto;padding:18px}
+header{background:linear-gradient(135deg,#0d4fa8,#1976e5);color:white;border-radius:22px;padding:24px;box-shadow:0 10px 30px #0b4aa82b}
+header h1{margin:0 0 6px;font-size:27px} header p{margin:0;opacity:.88}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:16px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 5px 18px #15213a0a}
+.metric span,.label{display:block;color:var(--muted);font-size:13px}.metric strong{display:block;font-size:23px;margin-top:7px}
+.inputs{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+label{font-weight:650;font-size:14px} input{width:100%;margin-top:7px;padding:12px;border:1px solid #cfd7e5;border-radius:11px;font-size:16px;background:#fff}
+input:focus{outline:2px solid #b9d4ff;border-color:var(--primary)}
+.tabs{display:flex;gap:8px;margin:16px 0;flex-wrap:wrap}.tab{border:1px solid var(--line);background:white;padding:11px 15px;border-radius:12px;cursor:pointer;font-weight:650}.tab.active{background:var(--primary);color:white;border-color:var(--primary)}
+.result{display:none}.result.active{display:block}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:14px}.compare .card h3{margin-top:0}
+.big{font-size:30px;font-weight:800;color:var(--primary)}
+.good{color:var(--good);font-weight:750}.small{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;background:white;border-radius:12px;overflow:hidden}th,td{padding:9px;border-bottom:1px solid var(--line);text-align:right;font-size:13px}th{background:#f0f4fa;text-align:right}th:first-child,td:first-child{text-align:center}
+.scroll{max-height:480px;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.note{background:#fff8e8;border:1px solid #f3d18b;padding:12px;border-radius:12px;color:#76500c;margin-top:12px}
+.actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}button.action{border:0;background:var(--primary);color:white;padding:11px 15px;border-radius:11px;font-weight:700;cursor:pointer}button.secondary{background:#e9eef6;color:#26354d}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,1fr)}.inputs{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.app{padding:10px}header{padding:19px}.grid,.inputs,.compare{grid-template-columns:1fr}.metric strong{font-size:21px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <h1>Simulador de Amortização</h1>
+  <p>Financiamento pelo sistema Price — simule aporte, redução de parcela ou redução de prazo.</p>
+</header>
+
+<section class="card" style="margin-top:16px">
+<h2 style="margin-top:0">Dados da simulação</h2>
+<div class="inputs">
+  <div><label>Parcela atual (R$)<input id="parcela" type="number" step="0.01" value="1200"></label></div>
+  <div><label>Parcelas restantes<input id="parcelas" type="number" step="1" value="300"></label></div>
+  <div><label>Juros efetivos ao ano (%)<input id="jurosAnual" type="number" step="0.001" value="8.5"></label></div>
+  <div><label>Aporte extra (R$)<input id="aporte" type="number" step="0.01" value="5000"></label></div>
+  <div><label>Valor financiado original (R$)<input id="financiado" type="number" step="0.01" value="180000"></label></div>
+  <div><label>Prazo original (meses)<input id="prazoOriginal" type="number" step="1" value="360"></label></div>
+</div>
+<div class="actions">
+<button class="action" onclick="calcular()">Calcular simulação</button>
+<button class="action secondary" onclick="resetar()">Restaurar valores</button>
+</div>
+<div class="note">Você pode alterar qualquer valor acima. Os resultados são recalculados automaticamente ao clicar em “Calcular simulação”.</div>
+</section>
+
+<div class="grid">
+ <div class="card metric"><span>Saldo devedor estimado</span><strong id="saldo">R$ 0,00</strong></div>
+ <div class="card metric"><span>Taxa mensal equivalente</span><strong id="jurosMensal">0,00%</strong></div>
+ <div class="card metric"><span>Tempo restante</span><strong id="tempo">0,0 anos</strong></div>
+ <div class="card metric"><span>Aporte simulado</span><strong id="aporteCard">R$ 0,00</strong></div>
+</div>
+
+<div class="tabs">
+<button class="tab active" onclick="aba('parcela',this)">Reduzir parcela</button>
+<button class="tab" onclick="aba('prazo',this)">Reduzir prazo</button>
+<button class="tab" onclick="aba('tabela',this)">Tabela de amortização</button>
+</div>
+
+<section id="parcelaTab" class="result active">
+<div class="compare">
+ <div class="card"><h3>Sem amortização</h3><div class="big" id="rpAtual">R$ 0,00</div><p id="rpPrazo">300 parcelas</p><p id="rpTotal">Total: R$ 0,00</p></div>
+ <div class="card"><h3>Com amortização — prazo mantido</h3><div class="big" id="rpNova">R$ 0,00</div><p id="rpReducao">Redução mensal: R$ 0,00</p><p id="rpPercent">Redução: 0,00%</p><p id="rpTotalNovo">Total: R$ 0,00</p></div>
+</div>
+<div class="card" style="margin-top:14px"><h3>Economia estimada</h3><div class="big" id="rpEconomia">R$ 0,00</div><p class="small">Considera o aporte como desembolso inicial e compara o total pago nas duas situações.</p></div>
+</section>
+
+<section id="prazoTab" class="result">
+<div class="compare">
+ <div class="card"><h3>Sem amortização</h3><div class="big" id="rzPrazoAtual">300</div><p>parcelas restantes</p><p id="rzTotal">Total: R$ 0,00</p></div>
+ <div class="card"><h3>Com amortização — parcela mantida</h3><div class="big" id="rzPrazoNovo">0</div><p id="rzMenos">0 parcelas a menos</p><p id="rzTotalNovo">Total: R$ 0,00</p></div>
+</div>
+<div class="card" style="margin-top:14px"><h3>Economia estimada em juros</h3><div class="big" id="rzEconomia">R$ 0,00</div><p id="rzTempo">Redução de 0,0 anos.</p></div>
+</section>
+
+<section id="tabelaTab" class="result">
+<div class="card">
+<h3>Evolução mensal do saldo devedor</h3>
+<div class="scroll"><table><thead><tr><th>Mês</th><th>Saldo inicial</th><th>Juros</th><th>Amortização</th><th>Parcela</th><th>Saldo final</th></tr></thead><tbody id="tbody"></tbody></table></div>
+</div>
+</section>
+</div>
+
+<script>
+const money=v=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(v||0);
+const pct=v=>(v*100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
+const num=id=>Number(document.getElementById(id).value)||0;
+function calcBase(){
+ const parcela=num('parcela'), n=Math.max(0,Math.floor(num('parcelas'))), annual=num('jurosAnual')/100;
+ const rm=Math.pow(1+annual,1/12)-1;
+ const saldo=rm?parcela*(1-Math.pow(1+rm,-n))/rm:parcela*n;
+ return {parcela,n,annual,rm,saldo,aporte:Math.max(0,num('aporte'))};
+}
+function calcular(){
+ const x=calcBase(), s2=Math.max(0,x.saldo-x.aporte);
+ const nova=x.n&&x.rm ? s2*x.rm/(1-Math.pow(1+x.rm,-x.n)) : 0;
+ const prazoExato=(x.rm&&x.parcela)?-Math.log(1-(s2*x.rm/x.parcela))/Math.log(1+x.rm):0;
+ const prazoNovo=Math.max(0,Math.ceil(prazoExato));
+ const totalAtual=x.parcela*x.n;
+ const totalRp=x.aporte+nova*x.n;
+ const totalRz=x.aporte+x.parcela*prazoNovo;
+ document.getElementById('saldo').textContent=money(x.saldo);
+ document.getElementById('jurosMensal').textContent=pct(x.rm);
+ document.getElementById('tempo').textContent=(x.n/12).toLocaleString('pt-BR',{maximumFractionDigits:1})+' anos';
+ document.getElementById('aporteCard').textContent=money(x.aporte);
+
+ document.getElementById('rpAtual').textContent=money(x.parcela);
+ document.getElementById('rpPrazo').textContent=x.n+' parcelas ('+(x.n/12).toLocaleString('pt-BR',{maximumFractionDigits:1})+' anos)';
+ document.getElementById('rpTotal').textContent='Total: '+money(totalAtual);
+ document.getElementById('rpNova').textContent=money(nova);
+ document.getElementById('rpReducao').textContent='Redução mensal: '+money(Math.max(0,x.parcela-nova));
+ document.getElementById('rpPercent').textContent='Redução: '+pct(x.parcela?Math.max(0,(x.parcela-nova)/x.parcela):0);
+ document.getElementById('rpTotalNovo').textContent='Total: '+money(totalRp);
+ document.getElementById('rpEconomia').textContent=money(Math.max(0,totalAtual-totalRp));
+
+ document.getElementById('rzPrazoAtual').textContent=x.n;
+ document.getElementById('rzTotal').textContent='Total: '+money(totalAtual);
+ document.getElementById('rzPrazoNovo').textContent=prazoNovo;
+ document.getElementById('rzMenos').textContent=Math.max(0,x.n-prazoNovo)+' parcelas a menos';
+ document.getElementById('rzTotalNovo').textContent='Total: '+money(totalRz);
+ document.getElementById('rzEconomia').textContent=money(Math.max(0,totalAtual-totalRz));
+ document.getElementById('rzTempo').textContent='Redução de '+(Math.max(0,x.n-prazoNovo)/12).toLocaleString('pt-BR',{maximumFractionDigits:1})+' anos.';
+
+ const tbody=document.getElementById('tbody'); tbody.innerHTML='';
+ let saldo=x.saldo;
+ for(let m=1;m<=x.n;m++){
+   if(saldo<=0.005) break;
+   const juros=saldo*x.rm;
+   const amort=Math.min(Math.max(0,x.parcela-juros),saldo);
+   const final=Math.max(0,saldo-amort);
+   const tr=document.createElement('tr');
+   [m,saldo,juros,amort,Math.min(x.parcela,saldo+juros),final].forEach((v,i)=>{
+     const td=document.createElement('td'); td.textContent=i===0?v:money(v); tr.appendChild(td);
+   });
+   tbody.appendChild(tr); saldo=final;
+ }
+}
+function aba(nome,btn){
+ document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active')); btn.classList.add('active');
+ document.querySelectorAll('.result').forEach(s=>s.classList.remove('active'));
+ document.getElementById(nome+'Tab').classList.add('active');
+}
+function resetar(){
+ document.getElementById('parcela').value=1200;
+ document.getElementById('parcelas').value=300;
+ document.getElementById('jurosAnual').value=8.5;
+ document.getElementById('aporte').value=5000;
+ document.getElementById('financiado').value=180000;
+ document.getElementById('prazoOriginal').value=360;
+ calcular();
+}
+document.querySelectorAll('input').forEach(i=>i.addEventListener('input',calcular));
+calcular();
+</script>
+</body></html>
